@@ -48,7 +48,7 @@ def get_args():
 
 def load_model(path, ckpt, dev):
     w = torch.load(path, map_location="cpu")
-    model = SAMSeg(CONFIGS[w["config"]], ckpt, w["img_size"], w["n_freeze"])
+    model = SAMSeg(w.get("cfg", CONFIGS[w["config"]]), ckpt, w["img_size"], w["n_freeze"])
     missing = set(w["state"]) - set(model.state_dict())
     if missing:
         raise RuntimeError(f"{path}: khóa không khớp với mô hình: {sorted(missing)[:5]}")

@@ -29,6 +29,13 @@ if __name__ == "__main__":
                             "--min_epochs", "1", "--workers", "0", "--bs", "2"], capture_output=True, text=True)
         print(c, "exit", r.returncode); print(r.stdout[-800:], r.stderr[-3000:])
         if r.returncode: sys.exit(1)
+    # Thêm seed thứ hai và một biến thể RQ3 (đóng băng 4 block, hạng 4/2) để thử phần gộp seed của summarize
+    for tag, extra in (("s1", ["--seed", "1"]), ("N4r4", ["--n_freeze", "4", "--r_shared", "4", "--r_exp", "2"])):
+        r = subprocess.run([sys.executable, f"{HERE}/train.py", "--data", d, "--kind", "crack", "--config", "morphomole",
+                            "--out", f"{tmp}/res/crack500_morphomole_{tag}", "--img_size", "128", "--max_epochs", "1",
+                            "--min_epochs", "1", "--workers", "0", "--bs", "2"] + extra, capture_output=True, text=True)
+        print(tag, "exit", r.returncode)
+        if r.returncode: print(r.stderr[-3000:]); sys.exit(1)
     subprocess.check_call([sys.executable, f"{HERE}/summarize.py", f"{tmp}/res"])
     # Luồng B: suy luận bằng weights.pt vừa lưu, chồng hai mô hình lên cùng ảnh
     subprocess.check_call([sys.executable, f"{HERE}/predict.py", "--weights",

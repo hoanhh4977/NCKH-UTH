@@ -28,6 +28,9 @@ def main():
     a.add_argument("--configs", default="morphomole,lora,mole_noroute,mole_nomorph")
     a.add_argument("--total_min", type=float, default=150, help="tổng thời gian dành cho huấn luyện")
     a.add_argument("--eval_overhead_min", type=float, default=6)
+    a.add_argument("--seeds", default="0", help="danh sách seed, ví dụ 0,1,2")
+    a.add_argument("--n_freeze", default="6", help="danh sách số block đóng băng, ví dụ 4,6,8")
+    a.add_argument("--train_args", default="", help="tham số thêm cho train.py, ví dụ \"--base_lr_mult 0\"")
     args = a.parse_args()
 
     t0 = time.time()
@@ -40,33 +43,36 @@ def main():
     print(f"Chuẩn bị xong sau {prep_min:.1f} phút", flush=True)
 
     configs = args.configs.split(",")
+    jobs = [(c, int(n), int(sd)) for n in args.n_freeze.split(",") for c in configs for sd in args.seeds.split(",")]
+    extra = args.train_args.split()
     ngpu = max(1, torch.cuda.device_count())
-    rounds = -(-len(configs) // ngpu)
+    rounds = -(-len(jobs) // ngpu)
     per_run = (args.total_min - prep_min) / rounds - args.eval_overhead_min
-    print(f"{ngpu} GPU, {len(configs)} cấu hình, {rounds} lượt, ~{per_run:.0f} phút huấn luyện mỗi cấu hình", flush=True)
+    print(f"{ngpu} GPU, {len(jobs)} lần chạy, {rounds} lượt, ~{per_run:.0f} phút huấn luyện mỗi cấu hình", flush=True)
     res_root = os.path.join(args.work, "results")
     workers = max(1, (os.cpu_count() or 2) // ngpu)
-    queue = list(configs); running = {}
+    queue = list(jobs); running = {}
     while queue or running:
         for gpu in range(ngpu):
             if gpu not in running and queue:
-                c = queue.pop(0)
-                out = os.path.join(res_root, f"{args.dataset}_{c}")
+                c, nf, sd = queue.pop(0)
+                name = f"{args.dataset}_{c}_N{nf}_s{sd}" + ("_" + "_".join(e.lstrip("-") for e in extra) if extra else "")
+                out = os.path.join(res_root, name)
                 os.makedirs(out, exist_ok=True)
                 env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu))
                 cmd = [sys.executable, os.path.join(HERE, "train.py"), "--data", data, "--kind", KIND[args.dataset],
                        "--config", c, "--ckpt", ckpt, "--out", out, "--time_budget_min", f"{per_run:.1f}",
-                       "--workers", str(workers)]
+                       "--workers", str(workers), "--seed", str(sd), "--n_freeze", str(nf)] + extra
                 log = open(os.path.join(out, "log.txt"), "w")
-                running[gpu] = (c, subprocess.Popen(cmd, env=env, stdout=log, stderr=subprocess.STDOUT), log)
-                print(f"[GPU{gpu}] bắt đầu {c}", flush=True)
+                running[gpu] = (name, subprocess.Popen(cmd, env=env, stdout=log, stderr=subprocess.STDOUT), log)
+                print(f"[GPU{gpu}] bắt đầu {name}", flush=True)
         time.sleep(20)
         for gpu, (c, p, log) in list(running.items()):
             if p.poll() is not None:
                 log.close()
                 print(f"[GPU{gpu}] xong {c} (exit {p.returncode}) sau {(time.time()-t0)/60:.1f} phút", flush=True)
                 if p.returncode != 0:
-                    print(open(os.path.join(res_root, f"{args.dataset}_{c}", "log.txt")).read()[-3000:], flush=True)
+                    print(open(os.path.join(res_root, c, "log.txt")).read()[-3000:], flush=True)
                 del running[gpu]
     subprocess.call([sys.executable, os.path.join(HERE, "summarize.py"), res_root])
     print(f"Tổng thời gian {(time.time()-t0)/60:.1f} phút", flush=True)

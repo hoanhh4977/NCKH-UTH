@@ -1,4 +1,11 @@
-"""Gộp kết quả: bảng markdown + bootstrap theo nhóm (ảnh gốc với CRACK500, video với Indonesia)."""
+"""Gộp kết quả: bảng markdown + bootstrap theo nhóm (ảnh gốc với CRACK500, video với Indonesia).
+
+Có thể trỏ vào một thư mục results của một phiên, hoặc một thư mục chứa results của nhiều phiên
+(tìm đệ quy mọi metrics.json). Các lần chạy cùng biến thể (cấu hình, số block đóng băng, hạng, ...)
+nhưng khác seed được gộp: bảng báo trung bình ± độ lệch chuẩn, bootstrap cộng I và U của mọi seed.
+
+python summarize.py ket_qua/            # ghi ket_qua/results.md và ket_qua/bootstrap.json
+"""
 import glob
 import json
 import os
@@ -6,20 +13,50 @@ import sys
 
 import numpy as np
 
-REF = "morphomole"
 ORDER = ["lora", "mole_noroute", "mole_nomorph", "morphomole"]
 NAMES = {"lora": "LoRA đơn (r=20)", "mole_noroute": "MoLE, không giám sát định tuyến",
          "mole_nomorph": "MoLE + L_route, bỏ Hessian/Gabor", "morphomole": "MorphoMoLE-SAM (đầy đủ)"}
+DEFAULT_R = {"lora": (20, 0), "mole_noroute": (8, 4), "mole_nomorph": (8, 4), "morphomole": (8, 4)}
+REF = ("morphomole", 6, 0.1, 8, 4, 512)
+
+
+def variant(m):
+    c = m["cfg"]
+    return (m["config"], m.get("n_freeze", 6), m.get("base_lr_mult", 0.1), c["r_shared"], c.get("r_exp", 0),
+            m.get("img_size", 512))
+
+
+def vname(v):
+    c, n, b, rs, re, im = v
+    extra = []
+    if n != 6:
+        extra.append(f"N={n}")
+    if b == 0:
+        extra.append("trọng số gốc đóng băng")
+    if (rs, re) != DEFAULT_R.get(c, (rs, re)):
+        extra.append(f"r={rs}" + (f"/{re}" if re else ""))
+    if im != 512:
+        extra.append(f"{im}px")
+    return NAMES.get(c, c) + (f" [{', '.join(extra)}]" if extra else "")
+
+
+def vkey(v):
+    return (ORDER.index(v[0]) if v[0] in ORDER else 99, v[1], -v[2], v[3], v[5])
+
+
+def load_npz(runs):
+    parts = [dict(np.load(os.path.join(m["_dir"], "test_per_image.npz"))) for m in runs]
+    return {k: np.concatenate([p[k] for p in parts]) for k in ("I", "U", "groups")}
 
 
 def group_sums(d):
-    g = d["groups"]; uniq, inv = np.unique(g, return_inverse=True)
+    uniq, inv = np.unique(d["groups"], return_inverse=True)
     return uniq, np.bincount(inv, d["I"]), np.bincount(inv, d["U"])
 
 
 def boot_diff(a, b, B=2000, seed=0):
     ua, Ia, Ua = group_sums(a); ub, Ib, Ub = group_sums(b)
-    assert (ua == ub).all()
+    assert (ua == ub).all(), "hai cấu hình không cùng tập test"
     rng = np.random.RandomState(seed); n = len(ua); diffs = []
     for _ in range(B):
         s = rng.randint(0, n, n)
@@ -29,48 +66,60 @@ def boot_diff(a, b, B=2000, seed=0):
     return float(d0), float(lo), float(hi), n
 
 
+def ms(xs, f="{:.4f}"):
+    xs = [x for x in xs if x is not None]
+    if not xs:
+        return "–"
+    return f.format(np.mean(xs)) + (" ± " + f.format(np.std(xs, ddof=1)) if len(xs) > 1 else "")
+
+
 def main(root):
     runs = {}
-    for f in glob.glob(os.path.join(root, "*", "metrics.json")):
-        m = json.load(open(f)); m["_dir"] = os.path.dirname(f)
-        runs.setdefault(m["data"], {})[m["config"]] = m
+    for f in glob.glob(os.path.join(root, "**", "metrics.json"), recursive=True):
+        m = json.load(open(f, encoding="utf-8")); m["_dir"] = os.path.dirname(f)
+        runs.setdefault(m["data"], {}).setdefault(variant(m), {})[m["seed"]] = m  # trùng seed: giữ bản sau
     lines, out = [], {}
-    for ds, cf in sorted(runs.items()):
+    for ds, vs in sorted(runs.items()):
         lines += [f"## {ds}", "",
-                  "| Cấu hình | IoU test | F1 | mIoU/ảnh | clDice | Ngưỡng (val) | Epoch | Phút/epoch | Bộ nhớ đỉnh (GB) | Tham số học (M) | Adapter+router (K) | Suy luận (ms) |",
-                  "|---|---|---|---|---|---|---|---|---|---|---|---|"]
-        for c in ORDER:
-            if c not in cf:
-                continue
-            m = cf[c]; t = m["test"]
-            lines.append("| {} | {:.4f} | {:.4f} | {:.4f} | {} | {:.2f} | {} | {:.2f} | {:.2f} | {:.2f} | {:.1f} | {:.1f} |".format(
-                NAMES[c], t["IoU"], t["F1"], t["mIoU_per_image"],
-                f"{t['clDice']:.4f}" if "clDice" in t else "–", m["val_threshold"], m["epochs"],
-                m["epoch_min_mean"], m["peak_mem_GB"], m["params"]["trainable"] / 1e6,
-                m["params"]["adapter_router"] / 1e3, m["infer_ms_bs1_fp16"]))
+                  "| Biến thể | Seed | IoU test | F1 | mIoU/ảnh | clDice | Ngưỡng (val) | Epoch | Phút/epoch | Bộ nhớ đỉnh (GB) | Tham số học (M) | Adapter+router (K) | Suy luận (ms) |",
+                  "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        for v in sorted(vs, key=vkey):
+            rs = list(vs[v].values()); t = [m["test"] for m in rs]; m0 = rs[0]
+            lines.append("| {} | {} | {} | {} | {} | {} | {} | {} | {:.2f} | {:.2f} | {:.2f} | {:.1f} | {:.1f} |".format(
+                vname(v), ",".join(str(s) for s in sorted(vs[v])), ms([x["IoU"] for x in t]), ms([x["F1"] for x in t]),
+                ms([x["mIoU_per_image"] for x in t]), ms([x.get("clDice") for x in t]),
+                ms([m["val_threshold"] for m in rs], "{:.2f}"), ms([m["epochs"] for m in rs], "{:.0f}"),
+                np.mean([m["epoch_min_mean"] for m in rs]), max(m["peak_mem_GB"] for m in rs),
+                m0["params"]["trainable"] / 1e6, m0["params"]["adapter_router"] / 1e3,
+                np.mean([m["infer_ms_bs1_fp16"] for m in rs])))
         lines.append("")
-        if REF in cf:
-            a = dict(np.load(os.path.join(cf[REF]["_dir"], "test_per_image.npz")))
-            lines += [f"Hiệu số IoU (MorphoMoLE − cấu hình khác), bootstrap 95% theo nhóm:", "",
+        if REF in vs:
+            a = load_npz(list(vs[REF].values()))
+            lines += ["Hiệu số IoU (MorphoMoLE-SAM mặc định − biến thể khác), bootstrap 95% theo nhóm, cộng mọi seed:", "",
                       "| So với | ΔIoU | KTC 95% | Số nhóm | Kết luận |", "|---|---|---|---|---|"]
-            for c in ORDER:
-                if c == REF or c not in cf:
+            for v in sorted(vs, key=vkey):
+                if v == REF:
                     continue
-                b = dict(np.load(os.path.join(cf[c]["_dir"], "test_per_image.npz")))
+                # chỉ so trên các seed mà cả hai đều có, để cặp so sánh cân bằng
+                common = sorted(set(vs[REF]) & set(vs[v]))
+                if not common:
+                    continue
+                a = load_npz([vs[REF][s] for s in common]); b = load_npz([vs[v][s] for s in common])
                 d0, lo, hi, n = boot_diff(a, b)
                 verdict = "cải thiện" if lo > 0 else ("kém hơn" if hi < 0 else "chưa khác biệt")
-                lines.append(f"| {NAMES[c]} | {d0:+.4f} | [{lo:+.4f}, {hi:+.4f}] | {n} | {verdict} |")
-                out.setdefault(ds, {})[c] = {"dIoU": d0, "ci": [lo, hi], "groups": n}
+                lines.append(f"| {vname(v)} | {d0:+.4f} | [{lo:+.4f}, {hi:+.4f}] | {n} | {verdict} |")
+                out.setdefault(ds, {})[vname(v)] = {"dIoU": d0, "ci": [lo, hi], "groups": n, "seeds": common}
             lines.append("")
-            u = cf[REF].get("expert_usage_by_route_label")
+            r0 = vs[REF][min(vs[REF])]
+            u = r0.get("expert_usage_by_route_label")
             if u:
-                lines += ["Mức dùng chuyên gia trung bình theo nhãn hình thái của patch (MorphoMoLE, tập test):", "",
+                lines += [f"Mức dùng chuyên gia trung bình theo nhãn hình thái của patch (MorphoMoLE-SAM, seed {r0['seed']}, tập test):", "",
                           "| Nhãn patch | E1 (mảnh) | E2 (khối) | E3 (nền/nhiễu) | Số token |", "|---|---|---|---|---|"]
-                for name, row, n in zip(["mảnh", "khối", "nền/nhiễu"], u, cf[REF]["route_label_token_counts"]):
+                for name, row, n in zip(["mảnh", "khối", "nền/nhiễu"], u, r0["route_label_token_counts"]):
                     lines.append(f"| {name} | {row[0]:.3f} | {row[1]:.3f} | {row[2]:.3f} | {int(n)} |")
                 lines.append("")
     open(os.path.join(root, "results.md"), "w", encoding="utf-8").write("\n".join(lines))
-    json.dump(out, open(os.path.join(root, "bootstrap.json"), "w"), indent=1)
+    json.dump(out, open(os.path.join(root, "bootstrap.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     print("\n".join(lines))
 
 

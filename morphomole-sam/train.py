@@ -39,6 +39,8 @@ def get_args():
     a.add_argument("--time_budget_min", type=float, default=40)
     a.add_argument("--seed", type=int, default=0)
     a.add_argument("--workers", type=int, default=2)
+    a.add_argument("--r_shared", type=int, default=None, help="ghi đè hạng LoRA chung (quét hạng, RQ3)")
+    a.add_argument("--r_exp", type=int, default=None, help="ghi đè hạng mỗi chuyên gia")
     a.add_argument("--save_weights", type=int, default=1, help="1 = lưu weights.pt (phần được huấn luyện + ngưỡng t*)")
     a.add_argument("--limit",type=int, default=0, help="chỉ dùng N mẫu mỗi tập (để chạy thử nhanh)")
     return a.parse_args()
@@ -107,7 +109,11 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     torch.manual_seed(args.seed); np.random.seed(args.seed)
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    cfg = CONFIGS[args.config]
+    cfg = dict(CONFIGS[args.config])
+    if args.r_shared is not None:
+        cfg["r_shared"] = args.r_shared
+    if args.r_exp is not None and cfg["n_exp"] > 0:
+        cfg["r_exp"] = args.r_exp
     model = SAMSeg(cfg, args.ckpt, args.img_size, args.n_freeze, train_base=args.base_lr_mult > 0).to(dev)
     params = model.count_params()
     print(args.config, params, flush=True)
@@ -223,7 +229,7 @@ def main():
         keep |= {n for n, _ in model.named_buffers() if n.startswith("hr_")}
         sd = {k: (v.half() if v.is_floating_point() else v) for k, v in best_state.items() if k in keep}
         torch.save({"state": sd, "config": args.config, "kind": args.kind, "img_size": args.img_size,
-                    "n_freeze": args.n_freeze, "threshold": thr, "data": res["data"]},
+                    "n_freeze": args.n_freeze, "threshold": thr, "cfg": cfg, "data": res["data"]},
                    os.path.join(args.out, "weights.pt"))
     np.savez_compressed(os.path.join(args.out, "test_per_image.npz"), I=st_te["I"][:, ti], U=st_te["U"][:, ti],
                         P=st_te["P"][:, ti], G=st_te["G"],
