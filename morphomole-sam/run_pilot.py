@@ -60,7 +60,8 @@ def main():
                 out = os.path.join(res_root, name)
                 os.makedirs(out, exist_ok=True)
                 env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu))
-                cmd = [sys.executable, os.path.join(HERE, "train.py"), "--data", data, "--kind", KIND[args.dataset],
+                script = "yolo_seg.py" if c.startswith("yolo") else "train.py"  # YOLO: huấn luyện bằng Ultralytics
+                cmd = [sys.executable, os.path.join(HERE, script), "--data", data, "--kind", KIND[args.dataset],
                        "--config", c, "--ckpt", ckpt, "--out", out, "--time_budget_min", f"{per_run:.1f}",
                        "--workers", str(workers), "--seed", str(sd), "--n_freeze", str(nf)] + extra
                 log = open(os.path.join(out, "log.txt"), "w")
@@ -72,7 +73,7 @@ def main():
                 log.close()
                 print(f"[GPU{gpu}] xong {c} (exit {p.returncode}) sau {(time.time()-t0)/60:.1f} phút", flush=True)
                 if p.returncode != 0:
-                    print(open(os.path.join(res_root, c, "log.txt")).read()[-3000:], flush=True)
+                    print(open(os.path.join(res_root, c, "log.txt"), errors="replace").read()[-3000:], flush=True)
                 del running[gpu]
     subprocess.call([sys.executable, os.path.join(HERE, "summarize.py"), res_root])
     print(f"Tổng thời gian {(time.time()-t0)/60:.1f} phút", flush=True)

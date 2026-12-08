@@ -17,6 +17,7 @@ from torch.utils.data import DataLoader
 
 from morphomole.data import NpyDataset
 from morphomole.losses import balance_loss, cldice_loss, dice_loss, route_loss
+from morphomole.baselines import BASELINES, BaselineSeg
 from morphomole.model import CONFIGS, SAMSeg
 
 THRESH = np.round(np.arange(0.05, 0.96, 0.05), 2)
@@ -26,7 +27,7 @@ def get_args():
     a = argparse.ArgumentParser()
     a.add_argument("--data", required=True)
     a.add_argument("--kind", choices=["crack", "pothole"], required=True)
-    a.add_argument("--config", choices=list(CONFIGS), required=True)
+    a.add_argument("--config", choices=list(CONFIGS) + list(BASELINES), required=True)
     a.add_argument("--ckpt", default=None)
     a.add_argument("--out", required=True)
     a.add_argument("--img_size", type=int, default=512)
@@ -109,12 +110,17 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     torch.manual_seed(args.seed); np.random.seed(args.seed)
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    cfg = dict(CONFIGS[args.config])
-    if args.r_shared is not None:
-        cfg["r_shared"] = args.r_shared
-    if args.r_exp is not None and cfg["n_exp"] > 0:
-        cfg["r_exp"] = args.r_exp
-    model = SAMSeg(cfg, args.ckpt, args.img_size, args.n_freeze, train_base=args.base_lr_mult > 0).to(dev)
+    is_base = args.config in BASELINES
+    if is_base:  # phương pháp so sánh: không dùng checkpoint SAM, n_freeze, r_shared
+        cfg = dict(BASELINES[args.config])
+        model = BaselineSeg(args.config, pretrained=os.environ.get("MORPHO_NO_PRETRAIN") != "1").to(dev)  # smoke test: không tải trọng số
+    else:
+        cfg = dict(CONFIGS[args.config])
+        if args.r_shared is not None:
+            cfg["r_shared"] = args.r_shared
+        if args.r_exp is not None and cfg["n_exp"] > 0:
+            cfg["r_exp"] = args.r_exp
+        model = SAMSeg(cfg, args.ckpt, args.img_size, args.n_freeze, train_base=args.base_lr_mult > 0).to(dev)
     params = model.count_params()
     print(args.config, params, flush=True)
 
@@ -226,10 +232,10 @@ def main():
     if args.save_weights:
         # Chỉ lưu phần được huấn luyện (fp16); phần đóng băng nạp lại từ checkpoint SAM gốc khi suy luận
         keep = {n for n, p in model.named_parameters() if p.requires_grad}
-        keep |= {n for n, _ in model.named_buffers() if n.startswith("hr_")}
+        keep |= {n for n, _ in model.named_buffers() if n.startswith("hr_") or is_base}  # baseline: giữ cả BN
         sd = {k: (v.half() if v.is_floating_point() else v) for k, v in best_state.items() if k in keep}
         torch.save({"state": sd, "config": args.config, "kind": args.kind, "img_size": args.img_size,
-                    "n_freeze": args.n_freeze, "threshold": thr, "cfg": cfg, "data": res["data"]},
+                    "n_freeze": args.n_freeze, "threshold": thr, "cfg": cfg, "baseline": is_base, "data": res["data"]},
                    os.path.join(args.out, "weights.pt"))
     np.savez_compressed(os.path.join(args.out, "test_per_image.npz"), I=st_te["I"][:, ti], U=st_te["U"][:, ti],
                         P=st_te["P"][:, ti], G=st_te["G"],

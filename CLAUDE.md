@@ -36,6 +36,8 @@ Thứ tự 7 bộ (ổ gà trước, vết nứt sau):
 
 ## Quy ước kỹ thuật
 
+- **Không tự chạy `git commit` hay `git push`.** Viết sẵn lệnh git để người dùng tự sao chép và chạy.
+
 - Code nằm trong `morphomole-sam/`. Chạy trên Kaggle bằng một notebook duy nhất, chỉ đổi `SESSION`. Lệnh của từng phiên nằm trong `morphomole-sam/kaggle_session.py`.
 - Tên phiên `rXsY`: X là số thứ tự bộ dữ liệu (1–7), Y là bước trong bộ đó (xem `plan.md`).
 - Kết quả tải về đặt tại `results/<SESSION>/`. Gộp bằng `python morphomole-sam/summarize.py results`.

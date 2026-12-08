@@ -11,10 +11,16 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# Số epoch cố định cho mỗi bộ, chốt sau vòng 1 (xem plan.md, cổng G1). None = chưa chốt.
-EPOCHS = {"crack500": 16, "indonesia": None}
+# Số epoch cố định, giống nhau cho mọi phương pháp trên cùng một bộ (so sánh công bằng). None = chưa chốt.
+EPOCHS = {"crack500": 16, "indonesia": 20}
 SRC = {"crack500": "/kaggle/input", "indonesia": "/tmp/indonesia_raw"}
 PILOT = "morphomole,lora,mole_noroute,mole_nomorph"
+# Bước s1 gồm 10 phương pháp, tách hai phiên (mỗi phiên Kaggle tối đa 12 giờ), mỗi phiên 5 mô hình.
+# a: họ SAM + U-Net; b: các baseline CNN/Transformer còn lại. Xếp nặng trước để hai GPU xong gần cùng lúc.
+S1A = "morphomole,lora,mole_noroute,mole_nomorph,unet_r34"
+S1B = "segformer_b5,deeplabv3p_r101,upernet_convnext_t,segformer_b2,unetpp_r34"
+# Bước s2: YOLO-seg (YOLOv8-seg là phương pháp tốt nhất đã công bố trên bộ Indonesia, BDCC 2026)
+YOLOS = "yolo11l_seg,yolo11m_seg,yolov8m_seg,yolo11n_seg,yolov8n_seg"
 
 
 def run(ds, *, configs=PILOT, seeds="0", n_freeze="6", extra="", fixed=True, total_min=600):
@@ -44,26 +50,30 @@ def freeze_sweep(ds):
 
 
 # Tên phiên rXsY: X = bộ dữ liệu (1 Indonesia, 2 Pothole-600, 3 PothRGBD, 4 CRACK500, 5 DeepCrack, 6 CFD, 7 GAPs384),
-# Y = bước (s0 tra cứu, s1 baseline chung, s2 họ SAM + đề xuất, s3 baseline chuyên biệt, s4.. cải tiến, sA ablation, sF 3 seed).
+# Y = bước (s0 tra cứu, s1 nhiều phương pháp, s2 YOLO + SOTA chuyên biệt, s3.. cải tiến, sA ablation, sF 3 seed).
 SESSIONS = {
     "smoke": ("Kiểm tra code trên dữ liệu giả (vài phút)", "smoke"),
-    "r1s2": ("Indonesia: họ SAM (LoRA đơn, 2 biến thể MoLE, MorphoMoLE-SAM), 1 seed",
-             [run("indonesia", fixed=False, total_min=150)]),
-    "r4s2": ("CRACK500: họ SAM (LoRA đơn, 2 biến thể MoLE, MorphoMoLE-SAM), 1 seed",
-             [run("crack500", fixed=False, total_min=150)]),
+    "r1s1a": ("Indonesia: họ SAM (LoRA, 2 biến thể MoLE, MorphoMoLE-SAM) + U-Net, 1 seed, 20 epoch",
+              [run("indonesia", configs=S1A)]),
+    "r1s1b": ("Indonesia: SegFormer-B5/B2, DeepLabV3+, UPerNet, UNet++, 1 seed, 20 epoch",
+              [run("indonesia", configs=S1B)]),
+    "r1s2a": ("Indonesia: YOLOv8-seg, YOLO11-seg (5 cỡ), 1 seed, 20 epoch như mọi phương pháp",
+              [run("indonesia", configs=YOLOS)]),
+    "r1s2b": ("Indonesia: YOLOv8-seg, YOLO11-seg (5 cỡ), 1 seed, 100 epoch (theo bài BDCC 2026)",
+              [run("indonesia", configs=YOLOS, fixed=False, extra="--min_epochs 100 --max_epochs 100")]),
+    "r4s1a": ("CRACK500: họ SAM + U-Net, 1 seed, 16 epoch", [run("crack500", configs=S1A)]),
+    "r4s1b": ("CRACK500: SegFormer-B5/B2, DeepLabV3+, UPerNet, UNet++, 1 seed, 16 epoch", [run("crack500", configs=S1B)]),
+    "r4s2a": ("CRACK500: YOLO-seg (5 cỡ), 1 seed, 16 epoch", [run("crack500", configs=YOLOS)]),
     # Ablation mức đóng băng / hạng LoRA (đã có code; chỉ chạy khi đã chốt phương pháp ở bộ 1)
     "r1sA_freeze": ("Indonesia: ablation mức đóng băng", freeze_sweep("indonesia")),
     "r1sA_rank": ("Indonesia: ablation hạng LoRA + cấu hình full", rank_sweep("indonesia")),
 }
 NOT_READY = {
-    "r1s1": "Baseline U-Net, DeepLabV3+, SegFormer, YOLO11-seg: cần baselines.py (Claude đang viết).",
-    "r1s3": "Baseline SOTA chuyên cho ổ gà: cần tra cứu ở r1s0 trước.",
-    "r1s4": "Vòng cải tiến: Claude đề xuất sau khi phân tích r1s1-r1s3.",
+    "r1s3": "Vòng cải tiến: Claude đề xuất sau khi phân tích r1s1, r1s2.",
     "r1sF": "Chốt 3 seed: sau khi phương pháp đã chốt.",
     **{f"r{x}s{y}": "Cần code đọc bộ dữ liệu này và upload dữ liệu lên Kaggle (Claude làm khi tới bộ này)."
-       for x in (2, 3, 5, 6, 7) for y in (1, 2, 3)},
-    "r4s1": "Baseline CRACK500: cần baselines.py.",
-    "r4s3": "Baseline chuyên cho nứt: cần code (Claude làm khi tới bộ 4).",
+       for x in (2, 3, 5, 6, 7) for y in ("1a", "1b", "2a", "2b")},
+    "r4s2b": "Baseline chuyên cho nứt (DeepCrack, SCSegamba, ...): cần code (Claude làm khi tới bộ 4).",
 }
 
 
@@ -75,9 +85,9 @@ def main():
     s = {k.lower(): k for k in list(SESSIONS) + list(NOT_READY)}.get(s.lower(), s)
     if s == "--list":
         for k, (desc, _) in SESSIONS.items():
-            print(f"{k:6s} sẵn sàng   {desc}")
+            print(f"{k:7s} sẵn sàng   {desc}")
         for k, why in NOT_READY.items():
-            print(f"{k:6s} chưa       {why}")
+            print(f"{k:7s} chưa       {why}")
         return
     if s in NOT_READY:
         sys.exit(f"Phiên {s} chưa chạy được: {NOT_READY[s]}")
@@ -93,6 +103,18 @@ def main():
         print("CẢNH BÁO: không thấy /kaggle/input. Phiên CRACK500 cần Add Input bộ vangiap/crack500-dataset.")
     # kiểm tra số epoch trước khi tạo thư mục, để phiên thiếu cấu hình dừng ngay
     cmds = [build(s) for build in steps]
+    if any(b in " ".join(" ".join(c) for c in cmds) for b in ("unet", "deeplab")):
+        try:
+            import segmentation_models_pytorch  # noqa: F401
+        except ImportError:
+            print("Cài segmentation-models-pytorch ...", flush=True)
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "segmentation-models-pytorch"])
+    if "yolo" in " ".join(" ".join(c) for c in cmds):
+        try:
+            import ultralytics  # noqa: F401
+        except ImportError:
+            print("Cài ultralytics ...", flush=True)
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "ultralytics"])
     os.makedirs(f"/kaggle/working/{s}", exist_ok=True)
     with open(f"/kaggle/working/{s}/SESSION.txt", "w", encoding="utf-8") as f:
         commit = subprocess.run(["git", "-C", HERE, "log", "--oneline", "-1"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout

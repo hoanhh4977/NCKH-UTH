@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 import torch
 
+from morphomole.baselines import BaselineSeg
 from morphomole.model import CONFIGS, SAMSeg
 
 IMG_EXT = (".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff")
@@ -48,7 +49,10 @@ def get_args():
 
 def load_model(path, ckpt, dev):
     w = torch.load(path, map_location="cpu")
-    model = SAMSeg(w.get("cfg", CONFIGS[w["config"]]), ckpt, w["img_size"], w["n_freeze"])
+    if w.get("baseline"):  # phương pháp so sánh: weights.pt chứa toàn bộ trọng số
+        model = BaselineSeg(w["config"], pretrained=False)
+    else:
+        model = SAMSeg(w.get("cfg", CONFIGS[w["config"]]), ckpt, w["img_size"], w["n_freeze"])
     missing = set(w["state"]) - set(model.state_dict())
     if missing:
         raise RuntimeError(f"{path}: khóa không khớp với mô hình: {sorted(missing)[:5]}")

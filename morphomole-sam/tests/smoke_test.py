@@ -36,10 +36,28 @@ if __name__ == "__main__":
                             "--min_epochs", "1", "--workers", "0", "--bs", "2"] + extra, capture_output=True, text=True)
         print(tag, "exit", r.returncode)
         if r.returncode: print(r.stderr[-3000:]); sys.exit(1)
+    # Phương pháp so sánh (khởi tạo ngẫu nhiên, không tải trọng số); bỏ qua họ nào thiếu thư viện
+    import importlib.util
+    bases = ["segformer_b2", "upernet_convnext_t"] if importlib.util.find_spec("transformers") else []
+    if importlib.util.find_spec("segmentation_models_pytorch"):
+        bases += ["unet_r34", "unetpp_r34", "deeplabv3p_r101"]
+    env = dict(os.environ, MORPHO_NO_PRETRAIN="1")
+    for c in bases:
+        r = subprocess.run([sys.executable, f"{HERE}/train.py", "--data", d, "--kind", "crack", "--config", c,
+                            "--out", f"{tmp}/res/crack500_{c}", "--img_size", "128", "--max_epochs", "1",
+                            "--min_epochs", "1", "--workers", "0", "--bs", "2"], capture_output=True, text=True, env=env)
+        print(c, "exit", r.returncode)
+        if r.returncode: print(r.stdout[-1500:], r.stderr[-3000:]); sys.exit(1)
+    if importlib.util.find_spec("ultralytics"):  # YOLO-seg qua yolo_seg.py (khởi tạo ngẫu nhiên từ .yaml)
+        r = subprocess.run([sys.executable, f"{HERE}/yolo_seg.py", "--data", d, "--kind", "crack", "--config", "yolo11n_seg",
+                            "--out", f"{tmp}/res/crack500_yolo11n_seg", "--img_size", "128", "--max_epochs", "1",
+                            "--workers", "0", "--bs", "4"], capture_output=True, text=True, env=env)
+        print("yolo11n_seg exit", r.returncode)
+        if r.returncode: print(r.stdout[-1500:], r.stderr[-3000:]); sys.exit(1)
     subprocess.check_call([sys.executable, f"{HERE}/summarize.py", f"{tmp}/res"])
     # Luồng B: suy luận bằng weights.pt vừa lưu, chồng hai mô hình lên cùng ảnh
     subprocess.check_call([sys.executable, f"{HERE}/predict.py", "--weights",
-                           f"{tmp}/res/crack500_morphomole/weights.pt", f"{tmp}/res/crack500_lora/weights.pt",
+                           f"{tmp}/res/crack500_morphomole/weights.pt", f"{tmp}/res/crack500_lora/weights.pt"] + ([f"{tmp}/res/crack500_{bases[0]}/weights.pt"] if bases else []) + [
                            "--input", f"{tmp}/src/test/images", "--out", f"{tmp}/pred", "--gates", "--device", "cpu"])
     outs = sorted(os.listdir(f"{tmp}/pred"))
     print("predict ->", len(outs), "tệp, ví dụ", outs[:4])

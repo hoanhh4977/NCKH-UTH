@@ -13,22 +13,25 @@ import sys
 
 import numpy as np
 
-ORDER = ["lora", "mole_noroute", "mole_nomorph", "morphomole"]
-NAMES = {"lora": "LoRA đơn (r=20)", "mole_noroute": "MoLE, không giám sát định tuyến",
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from morphomole.baselines import NAMES as BASE_NAMES  # noqa: E402
+
+ORDER = list(BASE_NAMES) + ["lora", "mole_noroute", "mole_nomorph", "morphomole"]
+NAMES = {**BASE_NAMES,"lora": "LoRA đơn (r=20)", "mole_noroute": "MoLE, không giám sát định tuyến",
          "mole_nomorph": "MoLE + L_route, bỏ Hessian/Gabor", "morphomole": "MorphoMoLE-SAM (đầy đủ)"}
 DEFAULT_R = {"lora": (20, 0), "mole_noroute": (8, 4), "mole_nomorph": (8, 4), "morphomole": (8, 4)}
-REF = ("morphomole", 6, 0.1, 8, 4, 512)
+REF = ("morphomole", 6, 0.1, 8, 4, 512, "")
 
 
 def variant(m):
     c = m["cfg"]
     return (m["config"], m.get("n_freeze", 6), m.get("base_lr_mult", 0.1), c["r_shared"], c.get("r_exp", 0),
-            m.get("img_size", 512))
+            m.get("img_size", 512), m.get("variant_tag", ""))
 
 
 def vname(v):
-    c, n, b, rs, re, im = v
-    extra = []
+    c, n, b, rs, re, im, tag = v
+    extra = [tag] if tag else []
     if n != 6:
         extra.append(f"N={n}")
     if b == 0:
@@ -41,7 +44,7 @@ def vname(v):
 
 
 def vkey(v):
-    return (ORDER.index(v[0]) if v[0] in ORDER else 99, v[1], -v[2], v[3], v[5])
+    return (ORDER.index(v[0]) if v[0] in ORDER else 99, v[1], -v[2], v[3], v[5], v[6])
 
 
 def load_npz(runs):
