@@ -74,6 +74,8 @@ def _norm_stem(path):
 
 def crack500_group(stem):
     # Ảnh cắt từ cùng một ảnh gốc có tiền tố chung dạng "20160222_081011"
+    # Bản Kaggle thêm tiền tố "CRACK500_" vào tên tệp; bỏ đi, nếu không mọi ảnh cùng ngày bị gộp chung một nhóm
+    stem = re.sub(r"^crack500[_-]", "", stem, flags=re.I)
     p = stem.split("_")
     return "_".join(p[:2]) if len(p) >= 2 else stem
 
