@@ -132,17 +132,41 @@ INDO_URL = ("https://data.mendeley.com/public-files/datasets/5bwfg4v4cd/files/"
             "3ca42bc8-8852-47ae-adb6-c1df78e6277e/file_downloaded")
 
 
-def download_indonesia(dst):
+def _find_indonesia_root(base, max_depth=6):
+    """Tìm thư mục chứa train/rgb, train/mask, test/rgb (cấu trúc của pothole_video.zip)."""
+    if not os.path.isdir(base):
+        return None
+    base = os.path.abspath(base)
+    for cur, dirs, _ in os.walk(base, followlinks=True):
+        if cur[len(base):].count(os.sep) >= max_depth:
+            dirs[:] = []
+            continue
+        if all(os.path.isdir(os.path.join(cur, *p)) for p in (("train", "rgb"), ("train", "mask"), ("test", "rgb"))):
+            return cur
+    return None
+
+
+def download_indonesia(dst, search=("/kaggle/input",)):
+    """Ưu tiên bản đã có: trong dst hoặc Kaggle Dataset đã Add Input. Không có thì thử tải từ Mendeley."""
+    for base in (dst,) + tuple(search):
+        root = _find_indonesia_root(base)
+        if root:
+            print("Dùng dữ liệu Indonesia có sẵn:", root, flush=True)
+            return root
     os.makedirs(dst, exist_ok=True)
-    root = os.path.join(dst, "pothole_video")
-    if os.path.isdir(root):
-        return root
     z = os.path.join(dst, "pothole_video.zip")
-    if not os.path.exists(z):
-        subprocess.check_call(["curl", "-sSL", "-o", z, INDO_URL])
+    subprocess.call(["curl", "-sSL", "-o", z, INDO_URL])
+    with open(z, "rb") as f:
+        is_zip = f.read(4) == b"PK\x03\x04"
+    if not is_zip:
+        os.remove(z)
+        raise RuntimeError(
+            "Không tải được bộ Indonesia từ Mendeley (trang trả về HTML, thường do Cloudflare chặn tải tự động). "
+            "Hãy upload thư mục data/indonesia/pothole_video thành Kaggle Dataset riêng tư rồi Add Input vào notebook; "
+            "code sẽ tự tìm trong /kaggle/input.")
     subprocess.check_call(["unzip", "-q", "-o", z, "-d", dst])
     os.remove(z)
-    return root
+    return _find_indonesia_root(dst)
 
 
 def _read_frames(path, idx):

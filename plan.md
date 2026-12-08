@@ -57,7 +57,7 @@ SESSION = "r1s1a"  # xem các phiên: !python kaggle_session.py --list
 Phiên chưa có code sẽ báo "chưa chạy được" và dừng ngay, không tốn giờ GPU.
 
 **Đưa dữ liệu lên Kaggle:**
-- Indonesia: code tự tải từ Mendeley, không cần upload.
+- Indonesia: Mendeley chặn tải tự động (Cloudflare), nên phải upload. Tạo Kaggle Dataset riêng tư từ `data/indonesia/pothole_video.zip` (Kaggle tự giải nén), rồi Add Input. Code tự tìm thư mục có `train/rgb`, `train/mask` trong `/kaggle/input`.
 - CRACK500: có sẵn trên Kaggle.
 - 5 bộ còn lại: upload thư mục `data/<bộ>` thành **một Kaggle Dataset riêng tư** (Create → New Dataset), rồi Add Input vào notebook. Claude sẽ hướng dẫn khi tới bộ đó.
 
