@@ -72,10 +72,12 @@ Seed 0 lấy lại từ vòng 1. Vòng này chạy thêm seed 1 và 2, **cố đ
 
 | Phiên | Bộ | Lệnh ô 3 | Ước tính |
 |---|---|---|---|
-| **r2s1** | CRACK500 | `!python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --seeds 1,2 --total_min 600 --train_args "--min_epochs E_crack --max_epochs E_crack"` | ~4,5 giờ |
+| **r2s1** | CRACK500 | `!python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --seeds 0,1,2 --total_min 600 --train_args "--min_epochs 16 --max_epochs 16"` | ~5,5 giờ |
 | **r2s2** | Indonesia | `!python run_pilot.py --dataset indonesia --src /tmp/indonesia_raw --prep /tmp/prepared --seeds 1,2 --total_min 600 --train_args "--min_epochs E_indo --max_epochs E_indo"` | ~4,5 giờ |
 
-Nhớ thay `E_crack`, `E_indo` bằng số thật, ví dụ `--min_epochs 12 --max_epochs 12`.
+Nhớ thay `E_indo` bằng số thật sau r1s2. **E_crack = 16** (r1s1 chạy 15–18 epoch; IoU val gần như không tăng sau epoch 8).
+
+**CRACK500 chạy lại cả seed 0** (`--seeds 0,1,2`): r1s1 chạy bằng code cũ, gộp ảnh theo *ngày chụp* (chỉ 9 nhóm), vì tên tệp trên Kaggle có tiền tố `CRACK500_`. Lỗi đã sửa ở commit 25198b2. Phép chia train/val vì vậy có thể khác, nên mọi seed ở vòng 2 phải chạy cùng code mới. Kết quả r1s1 vẫn dùng được cho bảng chạy thử (IoU, chi phí), nhưng không dùng khoảng tin cậy của nó.
 
 **Kết quả dùng cho:** trả lời RQ1 và RQ2 (Bảng `tab:rq`), với 3 seed và KTC 95% bootstrap theo nhóm.
 
@@ -194,7 +196,7 @@ Chỉ làm khi vòng 1–5 đã xong và còn giờ GPU. Thứ tự: DeepCrack �
 
 | Phiên | Ngày chạy | Version Kaggle | Trạng thái | Ghi chú (epoch, phút/epoch, lỗi, quyết định) |
 |---|---|---|---|---|
-| r1s1 | | | chưa chạy | |
+| r1s1 | 08/12/2026 | NCKH-UTH (bản đầu) | xong | 15–18 epoch, ~2,9 phút/epoch, ~48 phút/cấu hình, bộ nhớ 3,8 GB. IoU test 0,661 cả 4 cấu hình, chưa khác biệt. Bootstrap chỉ 9 nhóm (lỗi tiền tố, đã sửa) |
 | r1s2 | | | chưa chạy | |
 | r2s1 | | | chưa chạy | |
 | r2s2 | | | chưa chạy | |
