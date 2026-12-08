@@ -189,7 +189,7 @@ Chọn seed theo **IoU trên tập val** (`val_IoU_at_threshold` trong `metrics.
 
 ## Vòng 7 (tùy chọn). Bộ dữ liệu mở rộng
 
-Chỉ làm khi vòng 1–5 đã xong và còn giờ GPU. Thứ tự: DeepCrack → CFD → CrackTree260 → GAPs384 → Pothole-600 → PothRGBD. Mỗi bộ phải được xác minh tệp, nhãn và phép chia trước (Bảng `tab:data`). Mỗi bộ cần code đọc dữ liệu riêng.
+Chỉ làm khi vòng 1–5 đã xong và còn giờ GPU. Thứ tự: DeepCrack → CFD → GAPs384 → Pothole-600 → PothRGBD (CrackTree260 đã loại vì nhãn chỉ là đường tâm). Mỗi bộ phải được xác minh tệp, nhãn và phép chia trước (Bảng `tab:data`). Mỗi bộ cần code đọc dữ liệu riêng.
 
 ---
 
