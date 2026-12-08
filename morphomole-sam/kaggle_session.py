@@ -101,11 +101,13 @@ def main():
         sys.exit("Phiên huấn luyện chỉ chạy trên Kaggle (không thấy /kaggle/working). Trên máy chỉ dùng: smoke, --list.")
     if desc.startswith("Indonesia"):
         sys.path.insert(0, HERE)
-        from morphomole.data import _find_indonesia_root
-        if not (_find_indonesia_root(SRC["indonesia"]) or _find_indonesia_root("/kaggle/input")):
-            sys.exit("Không thấy bộ Indonesia trong /kaggle/input. Mendeley chặn tải tự động, nên cần: "
-                     "+ Add Input -> chọn Kaggle Dataset riêng tư chứa pothole_video (train/val/test, rgb/mask). "
-                     "Xem plan.md, mục 'Đưa dữ liệu lên Kaggle'.")
+        from morphomole.data import _find_indonesia_root, _find_indonesia_zip, describe_dir
+        if not (_find_indonesia_root(SRC["indonesia"]) or _find_indonesia_root("/kaggle/input")
+                or _find_indonesia_zip("/kaggle/input")):
+            print("Nội dung /kaggle/input hiện có:\n" + describe_dir("/kaggle/input"), flush=True)
+            sys.exit("Không thấy bộ Indonesia trong /kaggle/input (cần thư mục có train/rgb, train/mask, test/rgb, "
+                     "hoặc tệp pothole_video*.zip). Mendeley chặn tải tự động, nên cần: + Add Input -> chọn "
+                     "Kaggle Dataset riêng tư chứa pothole_video. Xem plan.md, mục 'Đưa dữ liệu lên Kaggle'.")
     if "CRACK500" in desc and not os.path.isdir("/kaggle/input"):
         print("CẢNH BÁO: không thấy /kaggle/input. Phiên CRACK500 cần Add Input bộ vangiap/crack500-dataset.")
     # kiểm tra số epoch trước khi tạo thư mục, để phiên thiếu cấu hình dừng ngay

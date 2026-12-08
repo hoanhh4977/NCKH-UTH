@@ -146,13 +146,56 @@ def _find_indonesia_root(base, max_depth=6):
     return None
 
 
+def _find_indonesia_zip(base, max_depth=6):
+    """Kaggle có thể giữ nguyên tệp zip thay vì giải nén: tìm pothole_video*.zip."""
+    if not os.path.isdir(base):
+        return None
+    base = os.path.abspath(base)
+    for cur, dirs, files in os.walk(base, followlinks=True):
+        if cur[len(base):].count(os.sep) >= max_depth:
+            dirs[:] = []
+        for f in files:
+            if f.lower().endswith(".zip") and "pothole" in f.lower():
+                return os.path.join(cur, f)
+    return None
+
+
+def describe_dir(base, depth=4, max_entries=12):
+    """In cây thư mục rút gọn (để chẩn đoán khi không tìm thấy dữ liệu)."""
+    lines = []
+    if not os.path.isdir(base):
+        return f"{base}: không tồn tại"
+    base = os.path.abspath(base)
+    for cur, dirs, files in os.walk(base, followlinks=True):
+        lvl = cur[len(base):].count(os.sep)
+        if lvl >= depth:
+            dirs[:] = []
+            continue
+        dirs.sort()
+        lines.append("  " * lvl + os.path.basename(cur) + f"/  ({len(dirs)} thư mục, {len(files)} tệp"
+                     + (f", ví dụ {sorted(files)[:3]}" if files else "") + ")")
+        if len(lines) > 60:
+            lines.append("  ..."); break
+        del dirs[max_entries:]
+    return "\n".join(lines)
+
+
 def download_indonesia(dst, search=("/kaggle/input",)):
-    """Ưu tiên bản đã có: trong dst hoặc Kaggle Dataset đã Add Input. Không có thì thử tải từ Mendeley."""
+    """Ưu tiên bản đã có: trong dst hoặc Kaggle Dataset đã Add Input (thư mục hoặc zip). Không có thì thử Mendeley."""
     for base in (dst,) + tuple(search):
         root = _find_indonesia_root(base)
         if root:
             print("Dùng dữ liệu Indonesia có sẵn:", root, flush=True)
             return root
+    for base in search:
+        z = _find_indonesia_zip(base)
+        if z:
+            print("Giải nén", z, "->", dst, flush=True)
+            os.makedirs(dst, exist_ok=True)
+            subprocess.check_call(["unzip", "-q", "-o", z, "-d", dst])
+            root = _find_indonesia_root(dst)
+            if root:
+                return root
     os.makedirs(dst, exist_ok=True)
     z = os.path.join(dst, "pothole_video.zip")
     subprocess.call(["curl", "-sSL", "-o", z, INDO_URL])
