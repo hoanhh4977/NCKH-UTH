@@ -9,28 +9,45 @@ Hạn mức GPU Kaggle khoảng **30 giờ/tuần**. Ước tính giờ của t�
 
 ---
 
-## 0. Cách chạy một phiên (dùng chung cho mọi phiên)
+## 0. Cách chạy một phiên: một notebook dùng chung, chỉ đổi `SESSION`
 
-1. Kaggle → **Create → New Notebook**, đặt tên theo phiên, ví dụ `nckh-r1s1-crack500`.
-2. Cột phải: **Accelerator = GPU T4 x2**, **Internet = On**.
-3. Nếu phiên dùng CRACK500: **+ Add Input** → `vangiap/crack500-dataset`. Bộ Indonesia không cần Input, code tự tải.
-4. **Ô 1** (giống nhau mọi phiên):
-   ```python
-   %cd /kaggle/working
-   !rm -rf NCKH-UTH
-   !git clone https://github.com/hoanhh4977/NCKH-UTH.git
-   %cd NCKH-UTH/morphomole-sam
-   !git log --oneline -1
-   !nvidia-smi
-   ```
-5. **Ô 2** (kiểm tra nhanh, 1–3 phút; chỉ cần ở phiên đầu tiên hoặc khi vừa sửa code):
-   ```python
-   !python tests/smoke_test.py 2>&1 | grep -E "exit|predict|Error|Traceback"
-   ```
-6. **Ô 3**: lệnh của phiên (xem từng phiên bên dưới).
-7. **Save Version → Save & Run All (Commit)**. Không chạy ô 3 trong cửa sổ đang mở, vì tắt trình duyệt là mất phiên.
-8. Chạy xong, vào tab **Output** → tải thư mục `results/` về máy, đặt vào `NCKH-UTH/results/<tên phiên>/`, ví dụ `NCKH-UTH/results/r1s1/`.
-9. Ghi vào **Nhật ký chạy** ở cuối file này: ngày, version, trạng thái, ghi chú.
+Dùng **một notebook duy nhất** (ví dụ `NCKH-UTH`) cho mọi phiên. Lệnh của từng phiên nằm sẵn trong
+`morphomole-sam/kaggle_session.py`, nên khi plan thay đổi chỉ cần sửa file đó và `git push`, không phải sửa notebook.
+
+**Thiết lập một lần:** cột phải **Accelerator = GPU T4 x2**, **Internet = On**, **+ Add Input** → `vangiap/crack500-dataset`.
+Bộ Indonesia không cần Input, code tự tải.
+
+**Ô 0** (chỉ sửa dòng này mỗi lần chạy):
+```python
+# Các phiên: smoke, r1s1, r1s2, r2s1, r2s2, r3s1, r3s2, r3s3, r3s4  (xem đủ bằng: !python kaggle_session.py --list)
+SESSION = "r1s2"
+```
+
+**Ô 1** (không đổi):
+```python
+%cd /kaggle/working
+!rm -rf NCKH-UTH
+!git clone https://github.com/hoanhh4977/NCKH-UTH.git
+%cd NCKH-UTH/morphomole-sam
+!git log --oneline -1
+!nvidia-smi
+```
+
+**Ô 2** (không đổi):
+```python
+!python kaggle_session.py {SESSION}
+```
+
+Mỗi lần chạy:
+1. Sửa `SESSION` ở ô 0. Muốn kiểm tra nhanh sau khi sửa code: đặt `SESSION = "smoke"` và chạy trong cửa sổ đang mở (vài phút).
+2. **Save Version → Save & Run All (Commit)**. Không chạy phiên dài trong cửa sổ đang mở, vì tắt trình duyệt là mất phiên.
+3. Chạy xong: tab **Output** → thư mục `<SESSION>/results/` → tải về, đặt vào `NCKH-UTH/results/<SESSION>/`.
+   Trong thư mục phiên còn có `SESSION.txt` ghi commit code đã dùng.
+4. Ghi vào **Nhật ký chạy** ở cuối file này.
+
+Phiên chưa có code (r4, r5, r6) sẽ báo "chưa chạy được" và dừng ngay, không tốn giờ GPU.
+Muốn chạy hai phiên song song thì mở thêm notebook thứ hai (Copy & Edit) với `SESSION` khác.
+Lệnh viết tay ở các vòng bên dưới là chi tiết của từng phiên, để tham khảo; `kaggle_session.py` chạy đúng các lệnh đó.
 
 Gộp kết quả của mọi phiên đã tải về (chạy trên máy, trong thư mục `morphomole-sam`):
 ```powershell
@@ -38,7 +55,7 @@ python summarize.py ..\results
 ```
 Lệnh này tạo `results/results.md`: trung bình ± độ lệch chuẩn qua các seed, và ΔIoU kèm khoảng tin cậy 95% so với MorphoMoLE-SAM.
 
-Ký hiệu `E_crack`, `E_indo` bên dưới là số epoch chốt sau vòng 1 (xem mục G1).
+Ký hiệu `E_crack`, `E_indo` bên dưới là số epoch chốt sau vòng 1 (xem mục G1). Khi chốt, sửa `EPOCHS` ở đầu `kaggle_session.py`.
 
 ---
 
@@ -72,8 +89,8 @@ Seed 0 lấy lại từ vòng 1. Vòng này chạy thêm seed 1 và 2, **cố đ
 
 | Phiên | Bộ | Lệnh ô 3 | Ước tính |
 |---|---|---|---|
-| **r2s1** | CRACK500 | `!python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --seeds 0,1,2 --total_min 600 --train_args "--min_epochs 16 --max_epochs 16"` | ~5,5 giờ |
-| **r2s2** | Indonesia | `!python run_pilot.py --dataset indonesia --src /tmp/indonesia_raw --prep /tmp/prepared --seeds 1,2 --total_min 600 --train_args "--min_epochs E_indo --max_epochs E_indo"` | ~4,5 giờ |
+| **r2s1** | CRACK500 | `!python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --seeds 0,1,2 --total_min 600 --train_args="--min_epochs 16 --max_epochs 16"` | ~5,5 giờ |
+| **r2s2** | Indonesia | `!python run_pilot.py --dataset indonesia --src /tmp/indonesia_raw --prep /tmp/prepared --seeds 0,1,2 --total_min 600 --train_args="--min_epochs E_indo --max_epochs E_indo"` | ~5,5 giờ |
 
 Nhớ thay `E_indo` bằng số thật sau r1s2. **E_crack = 16** (r1s1 chạy 15–18 epoch; IoU val gần như không tăng sau epoch 8).
 
@@ -98,16 +115,16 @@ Chỉ chạy cấu hình `morphomole`, seed 0. Những biến thể có KTC ch�
 Ô 3 của **r3s1** (với r3s2: đổi `crack500` thành `indonesia`, `/kaggle/input` thành `/tmp/indonesia_raw`, `E_crack` thành `E_indo`):
 ```python
 E = "--min_epochs E_crack --max_epochs E_crack"
-!python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --configs morphomole --n_freeze 0,4,8,12 --total_min 600 --train_args "{E}"
-!python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --configs morphomole --n_freeze 0 --total_min 300 --train_args "{E} --base_lr_mult 0"
+!python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --configs morphomole --n_freeze 0,4,8,12 --total_min 600 --train_args="{E}"
+!python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --configs morphomole --n_freeze 0 --total_min 300 --train_args="{E} --base_lr_mult 0"
 ```
 
 Ô 3 của **r3s3** (r3s4 đổi tương tự):
 ```python
 E = "--min_epochs E_crack --max_epochs E_crack"
 for r in [4, 16, 32, 64]:
-    !python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --configs morphomole --total_min 300 --train_args "{E} --r_shared {r} --r_exp {r//2}"
-!python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --configs morphomole --n_freeze 0 --total_min 300 --train_args "{E} --r_shared 64 --r_exp 32"
+    !python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --configs morphomole --total_min 300 --train_args="{E} --r_shared {r} --r_exp {r//2}"
+!python run_pilot.py --dataset crack500 --src /kaggle/input --prep /tmp/prepared --configs morphomole --n_freeze 0 --total_min 300 --train_args="{E} --r_shared 64 --r_exp 32"
 ```
 
 Lưu ý: N = 0 (tinh chỉnh cả 12 block) tốn bộ nhớ nhất. Nếu báo `CUDA out of memory`, thêm `--bs 2` vào `train_args` và ghi lại trong nhật ký.
